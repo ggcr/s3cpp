@@ -6,13 +6,13 @@
 using namespace s3cpp;
 
 TEST(AUTH, SHA256HexDigest) {
-    auto signer = AWSSigV4Signer("minio_access", "minio_secret");
+    auto signer = AWSSigV4Signer("rustfs_access", "rustfs_secret");
     EXPECT_EQ(signer.hex(signer.sha256("github.com/ggcr/s3cpp")),
         "bc088c51b33c2730707dbb528d1d0bfafc59ba56c8c9aa3b8e0dc0c13e3d9b2b");
 }
 
 TEST(AUTH, HMACSHA256HexDigest) {
-    auto signer = AWSSigV4Signer("minio_access", "minio_secret");
+    auto signer = AWSSigV4Signer("rustfs_access", "rustfs_secret");
     std::string key = "super-secret-key";
     EXPECT_EQ(signer.hex(signer.HMAC_SHA256(
                   reinterpret_cast<const unsigned char*>(key.c_str()),
@@ -22,7 +22,7 @@ TEST(AUTH, HMACSHA256HexDigest) {
 }
 
 TEST(AUTH, ChainedHMACSHA256HexDigest) {
-    auto signer = AWSSigV4Signer("minio_access", "minio_secret");
+    auto signer = AWSSigV4Signer("rustfs_access", "rustfs_secret");
 
     // AWS SigV4 derives the key for the signature using nested HMAC_SHA256
     // This test tries to assert that HMAC(HMAC(k, v), v) works as expected
@@ -42,7 +42,7 @@ TEST(AUTH, ChainedHMACSHA256HexDigest) {
 
 TEST(AUTH, CannonicalGETRequest) {
     // create signer & http client
-    auto signer = AWSSigV4Signer("minio_access", "minio_secret");
+    auto signer = AWSSigV4Signer("rustfs_access", "rustfs_secret");
     HttpClient client {};
 
     // prepare request
@@ -74,7 +74,7 @@ TEST(AUTH, CannonicalGETRequest) {
 
 TEST(AUTH, CannonicalGETRequestWithoutPayload) {
     // create signer & http client
-    auto signer = AWSSigV4Signer("minio_access", "minio_secret");
+    auto signer = AWSSigV4Signer("rustfs_access", "rustfs_secret");
     HttpClient client {};
 
     // prepare request
@@ -104,9 +104,9 @@ TEST(AUTH, CannonicalGETRequestWithoutPayload) {
     EXPECT_TRUE(req.getHeaders().contains("Authorization"));
 }
 
-TEST(AUTH, MinIOBasicRequest) {
+TEST(AUTH, RustFSBasicRequest) {
     // create signer & http client
-    auto signer = AWSSigV4Signer("minio_access", "minio_secret");
+    auto signer = AWSSigV4Signer("rustfs_access", "rustfs_secret");
     HttpClient client {};
 
     // prepare request
@@ -118,11 +118,9 @@ TEST(AUTH, MinIOBasicRequest) {
 
     auto result = req.execute();
     if (!result.has_value()) {
-        // Our error in the GitHub CI will be "Couldn't connect to server"
         const std::string emsg = result.error();
-        // CI has a different libcurl version xd
-        if (emsg == "libcurl error: Could not connect to server" || emsg == "libcurl error: Couldn't connect to server") {
-            GTEST_SKIP_("Skipping MinIOBasicRequest: Server not up");
+        if (emsg.contains("Could not connect to server") || emsg.contains("Couldn't connect to server")) {
+            GTEST_SKIP_("Skipping RustFSBasicRequest: Server not up");
         }
         FAIL() << "Request failed: " << emsg;
     }

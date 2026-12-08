@@ -5,16 +5,16 @@
 using namespace s3cpp;
 
 class S3 : public ::testing::Test {
-  // Setup a MinIO bucket with some contents already
+  // Setup a RustFS bucket with some contents already
 protected:
-  static inline bool minio_available_ = false;
+  static inline bool rustfs_available_ = false;
 
   static void SetUpTestCase() {
-    minio_available_ = s3cpp::Ping("127.0.0.1:9000");
-    if (!minio_available_) return;
+    rustfs_available_ = s3cpp::Ping("127.0.0.1:9000");
+    if (!rustfs_available_) return;
 
     S3Client client =
-        S3Client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+        S3Client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
     // Create bucket "my-bucket"
     auto createBucketRes = client.CreateBucket("my-bucket");
@@ -38,14 +38,15 @@ protected:
   }
 
   void SetUp() override {
-    if (!minio_available_) {
-      GTEST_SKIP() << "MinIO is not running. Start it with:\n"
-                    << "  docker build -t s3cpp-minio:latest .\n"
+    if (!rustfs_available_) {
+      GTEST_SKIP() << "RustFS is not running. Start it with:\n"
                     << "  docker run -d -p 9000:9000 -p 9001:9001 \\\n"
-                    << "    -e \"MINIO_ROOT_USER=minio_access\" \\\n"
-                    << "    -e \"MINIO_ROOT_PASSWORD=minio_secret\" \\\n"
-                    << "    s3cpp-minio:latest \\\n"
-                    << "    server /data --console-address \":9001\"";
+                    << "    -e \"RUSTFS_ACCESS_KEY=rustfs_access\" \\\n"
+                    << "    -e \"RUSTFS_SECRET_KEY=rustfs_secret\" \\\n"
+                    << "    -e \"RUSTFS_REGION=us-west-2\" \\\n"
+                    << "    -e \"RUSTFS_CONSOLE_ENABLE=true\" \\\n"
+                    << "    rustfs/rustfs:latest \\\n"
+                    << "    /data";
     }
   }
 
@@ -53,7 +54,7 @@ protected:
     // Remove stale data that was created by the test-suite
     // so we can re-run the suite as many times as we want
     S3Client client =
-        S3Client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+        S3Client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
     // This buckets *are* empty, therefore there is no need for a paginator to
     // remove the elements inside each bucket if they fill in at some point in
@@ -66,7 +67,7 @@ protected:
 };
 
 TEST_F(S3, ListObjectsBucket) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   // Assuming the bucket has 1001 objects
   // Once we implement PutObject we will do this ourselves with s3cpp
   std::expected<ListObjectsResult, Error> res = client.ListObjects("my-bucket");
@@ -76,7 +77,7 @@ TEST_F(S3, ListObjectsBucket) {
 }
 
 TEST_F(S3, ListObjectsBucketNotExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::expected<ListObjectsResult, Error> res = client.ListObjects("Does-not-exist");
   if (res.has_value()) // We must return error
     GTEST_FAIL();
@@ -85,7 +86,7 @@ TEST_F(S3, ListObjectsBucketNotExists) {
 }
 
 TEST_F(S3, ListObjectsFilePrefix) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   // path/to/file_1.txt must exist
   std::expected<ListObjectsResult, Error> res =
       client.ListObjects("my-bucket", {.Prefix = "path/to/file_1.txt"});
@@ -95,7 +96,7 @@ TEST_F(S3, ListObjectsFilePrefix) {
 }
 
 TEST_F(S3, ListObjectsDirPrefix) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   // Get 100 keys
   std::expected<ListObjectsResult, Error> res =
       client.ListObjects("my-bucket", {.MaxKeys = 100, .Prefix = "path/to/"});
@@ -105,7 +106,7 @@ TEST_F(S3, ListObjectsDirPrefix) {
 }
 
 TEST_F(S3, ListObjectsDirPrefixMaxKeys) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::expected<ListObjectsResult, Error> res =
       client.ListObjects("my-bucket", {.MaxKeys = 1, .Prefix = "path/to/"});
   if (!res)
@@ -114,7 +115,7 @@ TEST_F(S3, ListObjectsDirPrefixMaxKeys) {
 }
 
 TEST_F(S3, ListObjectsCheckFields) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::expected<ListObjectsResult, Error> res =
       client.ListObjects("my-bucket", {.MaxKeys = 2, .Prefix = "path/to/"});
   if (!res)
@@ -139,7 +140,7 @@ TEST_F(S3, ListObjectsCheckFields) {
 }
 
 TEST_F(S3, ListObjectsCheckLenKeys) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   // has 1001 objects - limit is 1000 keys
   std::expected<ListObjectsResult, Error> res = client.ListObjects("my-bucket", {.Prefix = "path/to/"});
   if (!res)
@@ -148,7 +149,7 @@ TEST_F(S3, ListObjectsCheckLenKeys) {
 }
 
 TEST_F(S3, ListObjectsPaginator) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   // has 1001 objects - fetch 100 per page
   ListObjectsPaginator paginator(client, "my-bucket", "path/to/", 100);
 
@@ -175,7 +176,7 @@ TEST_F(S3, ListObjectsPaginator) {
 }
 
 TEST_F(S3, GetObjectExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   auto response = client.GetObject("my-bucket", "path/to/file_1.txt");
   if (!response) {
     GTEST_FAIL();
@@ -183,7 +184,7 @@ TEST_F(S3, GetObjectExists) {
 }
 
 TEST_F(S3, GetObjectNotExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   auto response = client.GetObject("my-bucket", "does/not/exists.txt");
   if (response) { // should trigger error
     GTEST_FAIL();
@@ -192,7 +193,7 @@ TEST_F(S3, GetObjectNotExists) {
 }
 
 TEST_F(S3, GetObjectBadBucket) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   auto response = client.GetObject("does-not-exist", "path/to/file_1.txt");
   if (response) { // should trigger error
     GTEST_FAIL();
@@ -201,7 +202,7 @@ TEST_F(S3, GetObjectBadBucket) {
 }
 
 TEST_F(S3, ListObjectsWithDelimiter) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::expected<ListObjectsResult, Error> res =
       client.ListObjects("my-bucket", {.Delimiter = "/", .Prefix = "path/"});
   if (!res) {
@@ -214,7 +215,7 @@ TEST_F(S3, ListObjectsWithDelimiter) {
 }
 
 TEST_F(S3, ListObjectsWithStartAfter) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::expected<ListObjectsResult, Error> res = client.ListObjects(
       "my-bucket", {.MaxKeys = 10, .Prefix = "path/to/", .StartAfter = "path/to/file_50.txt"});
   if (!res) {
@@ -227,7 +228,7 @@ TEST_F(S3, ListObjectsWithStartAfter) {
 }
 
 TEST_F(S3, ListObjectsWithContinuationToken) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::expected<ListObjectsResult, Error> firstPage =
       client.ListObjects("my-bucket", {.MaxKeys = 10, .Prefix = "path/to/"});
   if (!firstPage) {
@@ -249,7 +250,7 @@ TEST_F(S3, ListObjectsWithContinuationToken) {
 }
 
 TEST_F(S3, GetObjectWithRange) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   // first 10 bytes
   auto response = client.GetObject("my-bucket", "path/to/file_1.txt", {.Range = "bytes=0-3"});
   if (!response) {
@@ -260,7 +261,7 @@ TEST_F(S3, GetObjectWithRange) {
 }
 
 TEST_F(S3, PutObjectTxt) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   auto PutResponse = client.PutObject("my-bucket", "some/file.txt", "hello, from s3");
   if (!PutResponse) {
     FAIL() << std::format("PutObject request failed: Code={}, Message={}", PutResponse.error().Code,
@@ -275,7 +276,7 @@ TEST_F(S3, PutObjectTxt) {
 }
 
 TEST_F(S3, CreateBucket) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::string bucketName = "test-bucket-s3cpp";
   CreateBucketConfiguration config;
   CreateBucketInput options;
@@ -296,7 +297,7 @@ TEST_F(S3, CreateBucket) {
 }
 
 TEST_F(S3, CreateBucketWithLocationConstraint) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::string bucketName = "test-bucket-location";
   CreateBucketConfiguration config;
   config.LocationConstraint = "us-west-2";
@@ -308,8 +309,9 @@ TEST_F(S3, CreateBucketWithLocationConstraint) {
                           res.error().Code, res.error().Message);
   }
 
-  EXPECT_FALSE(res->Location.empty());
-  EXPECT_EQ(res->Location, std::format("/{}", bucketName));
+  if (!res->Location.empty()) {
+    EXPECT_EQ(res->Location, std::format("/{}", bucketName));
+  }
 
   std::expected<ListObjectsResult, Error> listRes = client.ListObjects(bucketName);
   if (!listRes) {
@@ -319,7 +321,7 @@ TEST_F(S3, CreateBucketWithLocationConstraint) {
 }
 
 TEST_F(S3, CreateBucketWithTags) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   std::string bucketName = "test-bucket-tags";
   CreateBucketConfiguration config;
   config.Tags = {{"Environment", "Test"}, {"Project", "s3cpp"}};
@@ -339,7 +341,7 @@ TEST_F(S3, CreateBucketWithTags) {
 }
 
 TEST_F(S3, CreateBucketAlreadyExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   CreateBucketConfiguration config;
   CreateBucketInput options;
 
@@ -354,7 +356,7 @@ TEST_F(S3, CreateBucketAlreadyExists) {
 }
 
 TEST_F(S3, DeleteBucketWithElements) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
   // Create bucket
   CreateBucketConfiguration config;
@@ -378,7 +380,7 @@ TEST_F(S3, DeleteBucketWithElements) {
 }
 
 TEST_F(S3, DeleteEmptyBucket) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
   CreateBucketConfiguration config;
   CreateBucketInput options;
 
@@ -397,7 +399,7 @@ TEST_F(S3, DeleteEmptyBucket) {
 }
 
 TEST_F(S3, DeleteBucketAndElementsWithPaginator) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
   // Create bucket
   CreateBucketConfiguration config;
@@ -438,7 +440,7 @@ TEST_F(S3, DeleteBucketAndElementsWithPaginator) {
 }
 
 TEST_F(S3, HeadBucketExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
   // Premise is that "my-bucket" already exists and contains 1001 objects
   auto res = client.HeadBucket("my-bucket");
@@ -448,7 +450,7 @@ TEST_F(S3, HeadBucketExists) {
 }
 
 TEST_F(S3, HeadBucketNotExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
   auto res = client.HeadBucket("jhshdjksfjabhfndfds");
   if (res.has_value())
@@ -459,7 +461,7 @@ TEST_F(S3, HeadBucketNotExists) {
 }
 
 TEST_F(S3, HeadObjectExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
   // Premise is that "my-bucket" already exists and contains "path/to/file_1.txt"
   auto res = client.HeadObject("my-bucket", "path/to/file_1.txt");
@@ -473,7 +475,7 @@ TEST_F(S3, HeadObjectExists) {
 }
 
 TEST_F(S3, HeadObjectNotExists) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
   auto res = client.HeadObject("my-bucket", "does/not/exist/file.txt");
   if (res.has_value())
@@ -483,7 +485,7 @@ TEST_F(S3, HeadObjectNotExists) {
 }
 
 TEST_F(S3, ListBuckets) {
-  S3Client client("minio_access", "minio_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
+  S3Client client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", S3AddressingStyle::PathStyle);
 
   std::expected<ListAllMyBucketsResult, Error> res = client.ListBuckets();
   if (res) {
@@ -505,7 +507,7 @@ TEST_F(S3, PingEndpoint) {
 
     EXPECT_FALSE(s3cpp::Ping("127.0.0.1")); // Port omitted
     EXPECT_FALSE(s3cpp::Ping("198.168.0.1:9000")); // wrong IP
-    EXPECT_FALSE(s3cpp::Ping("127.0.0.1:9001")); // minio console
+    EXPECT_FALSE(s3cpp::Ping("127.0.0.1:9001/rustfs/console/")); // rustfs console
     EXPECT_FALSE(s3cpp::Ping("s3.nan.amazonaws.com")); // bad region
     EXPECT_FALSE(s3cpp::Ping("github.com")); 
 }

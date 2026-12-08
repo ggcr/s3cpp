@@ -78,7 +78,7 @@ inline implementation parse_implementation(const char *so_path) {
     std::exit(1);
   }
 
-  return implementation{so_path,     init_client("minio_access", "minio_secret", "127.0.0.1:9000"),
+  return implementation{so_path,     init_client("rustfs_access", "rustfs_secret", "127.0.0.1:9000"),
                         init_client, create_bucket,
                         put_object,  get_object, free_client};
 }
@@ -125,12 +125,12 @@ inline void remove_objects(s3cpp::S3Client &client, const std::string &bucket) {
 }
 
 inline void clean_up() {
-  // Wipe out everything inside out endpoint MinIO container
+  // Wipe out everything inside our endpoint RustFS container
   // just to start the benchmark with a clean S3 instance
 
   // TODO(cristian): use another port/ip for benchmark to not collide with core s3cpp tests...
   s3cpp::S3Client client =
-      s3cpp::S3Client("minio_access", "minio_secret", "127.0.0.1:9000", s3cpp::S3AddressingStyle::PathStyle);
+      s3cpp::S3Client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", s3cpp::S3AddressingStyle::PathStyle);
 
   auto result = client.ListBuckets();
   if (!result.has_value()) {
@@ -152,13 +152,14 @@ inline void clean_up() {
 
 inline void check_endpoint(const std::string &endpoint) {
   if (!s3cpp::Ping(endpoint)) {
-    std::println(stderr, "MinIO is not running. Start it with:\n"
-                         "  docker build -t s3cpp-minio:latest ..\n"
+    std::println(stderr, "RustFS is not running. Start it with:\n"
                          "  docker run -d -p 9000:9000 -p 9001:9001 \\\n"
-                         "    -e \"MINIO_ROOT_USER=minio_access\" \\\n"
-                         "    -e \"MINIO_ROOT_PASSWORD=minio_secret\" \\\n"
-                         "    s3cpp-minio:latest \\\n"
-                         "    server /data --console-address \":9001\"");
+                         "    -e \"RUSTFS_ACCESS_KEY=rustfs_access\" \\\n"
+                         "    -e \"RUSTFS_SECRET_KEY=rustfs_secret\" \\\n"
+                         "    -e \"RUSTFS_REGION=us-west-2\" \\\n"
+                         "    -e \"RUSTFS_CONSOLE_ENABLE=true\" \\\n"
+                         "    rustfs/rustfs:latest \\\n"
+                         "    /data");
     std::exit(1);
   }
 }
