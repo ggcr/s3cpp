@@ -189,15 +189,16 @@ cmake --build build
 ./build/tests
 ```
 
-Some tests require a local MinIO container to be running:
+Some tests require a local RustFS container to be running:
 
 ```bash
-$ docker build -t s3cpp-minio:latest .
 $ docker run -d -p 9000:9000 -p 9001:9001 \
-  -e "MINIO_ROOT_USER=minio_access" \
-  -e "MINIO_ROOT_PASSWORD=minio_secret" \
-  s3cpp-minio:latest \
-  server /data --console-address ":9001"
+  -e "RUSTFS_ACCESS_KEY=rustfs_access" \
+  -e "RUSTFS_SECRET_KEY=rustfs_secret" \
+  -e "RUSTFS_REGION=us-west-2" \
+  -e "RUSTFS_CONSOLE_ENABLE=true" \
+  rustfs/rustfs:latest \
+  /data
 ```
 
 The full test suite contains 63 tests

@@ -515,19 +515,25 @@ std::expected<HeadBucketResult, Error> S3Client::HeadBucket(const std::string &b
     return deserializeHeadBucketResult(res.headers());
   }
 
-  // HEAD requests dont return error bodies, parse it from headers
+  // HEAD requests dont return error bodies, parse it from headers or HTTP status
   Error error;
   const auto &headers = res.headers();
-  if (headers.contains("X-Minio-Error-Code")) {
-    error.Code = headers.at("X-Minio-Error-Code");
-    if (headers.contains("X-Minio-Error-Desc")) {
-      error.Message = headers.at("X-Minio-Error-Desc");
-    }
-  } else if (headers.contains("x-amz-error-code")) {
+  if (headers.contains("x-amz-error-code")) {
     error.Code = headers.at("x-amz-error-code");
     if (headers.contains("x-amz-error-message")) {
       error.Message = headers.at("x-amz-error-message");
     }
+  } else if (headers.contains("X-Minio-Error-Code")) {
+    error.Code = headers.at("X-Minio-Error-Code");
+    if (headers.contains("X-Minio-Error-Desc")) {
+      error.Message = headers.at("X-Minio-Error-Desc");
+    }
+  } else if (res.status() == 404) {
+    error.Code = "NoSuchBucket";
+    error.Message = "The specified bucket does not exist";
+  } else if (res.status() == 403) {
+    error.Code = "AccessDenied";
+    error.Message = "Access Denied";
   } else {
     error.Code = "UnknownError";
     error.Message = std::format("HTTP {}", res.status());
@@ -618,19 +624,25 @@ std::expected<HeadObjectResult, Error> S3Client::HeadObject(const std::string &b
     return deserializeHeadObjectResult(res.headers());
   }
 
-  // HEAD requests dont return error bodies, parse it from headers
+  // HEAD requests dont return error bodies, parse it from headers or HTTP status
   Error error;
   const auto &headers = res.headers();
-  if (headers.contains("X-Minio-Error-Code")) {
-    error.Code = headers.at("X-Minio-Error-Code");
-    if (headers.contains("X-Minio-Error-Desc")) {
-      error.Message = headers.at("X-Minio-Error-Desc");
-    }
-  } else if (headers.contains("x-amz-error-code")) {
+  if (headers.contains("x-amz-error-code")) {
     error.Code = headers.at("x-amz-error-code");
     if (headers.contains("x-amz-error-message")) {
       error.Message = headers.at("x-amz-error-message");
     }
+  } else if (headers.contains("X-Minio-Error-Code")) {
+    error.Code = headers.at("X-Minio-Error-Code");
+    if (headers.contains("X-Minio-Error-Desc")) {
+      error.Message = headers.at("X-Minio-Error-Desc");
+    }
+  } else if (res.status() == 404) {
+    error.Code = "NoSuchKey";
+    error.Message = "The specified key does not exist";
+  } else if (res.status() == 403) {
+    error.Code = "AccessDenied";
+    error.Message = "Access Denied";
   } else {
     error.Code = "UnknownError";
     error.Message = std::format("HTTP {}", res.status());
@@ -731,121 +743,112 @@ S3Client::deserializeDeleteObjectResult(const std::map<std::string, std::string,
 std::expected<CreateBucketResult, Error>
 S3Client::deserializeCreateBucketResult(const std::map<std::string, std::string, LowerCaseCompare> &headers) {
   CreateBucketResult result;
-  for (const auto &[header, value] : headers) {
-    if (header == "Location")
-      result.Location = std::move(value);
-    else if (header == "x-amz-bucket-arn")
-      result.BucketARN = std::move(value);
-    else {
-      continue;
-    }
-  }
+  if (auto it = headers.find("location"); it != headers.end())
+    result.Location = it->second;
+  if (auto it = headers.find("x-amz-bucket-arn"); it != headers.end())
+    result.BucketARN = it->second;
   return result;
 }
 
 std::expected<HeadBucketResult, Error>
 S3Client::deserializeHeadBucketResult(const std::map<std::string, std::string, LowerCaseCompare> &headers) {
   HeadBucketResult result;
-  for (const auto &[header, value] : headers) {
-    if (header == "x-amz-bucket-arn")
-      result.BucketARN = std::move(value);
-    else if (header == "x-amz-bucket-location-type")
-      result.BucketLocationType = std::move(value);
-    else if (header == "x-amz-bucket-location-name")
-      result.BucketLocationName = std::move(value);
-    else if (header == "x-amz-bucket-region")
-      result.BucketRegion = std::move(value);
-    else if (header == "x-amz-access-point-alias")
-      result.AccessPointAlias = std::move(value);
-    else {
-      continue;
-    }
-  }
+  if (auto it = headers.find("x-amz-bucket-arn"); it != headers.end())
+    result.BucketARN = it->second;
+  if (auto it = headers.find("x-amz-bucket-location-type"); it != headers.end())
+    result.BucketLocationType = it->second;
+  if (auto it = headers.find("x-amz-bucket-location-name"); it != headers.end())
+    result.BucketLocationName = it->second;
+  if (auto it = headers.find("x-amz-bucket-region"); it != headers.end())
+    result.BucketRegion = it->second;
+  if (auto it = headers.find("x-amz-access-point-alias"); it != headers.end())
+    result.AccessPointAlias = it->second;
   return result;
 }
 
 std::expected<HeadObjectResult, Error>
 S3Client::deserializeHeadObjectResult(const std::map<std::string, std::string, LowerCaseCompare> &headers) {
-  HeadObjectResult result;
-  for (const auto &[header, value] : headers) {
-    if (header == "x-amz-delete-marker")
-      result.DeleteMarker = Parser.parseBool(value);
-    else if (header == "accept-ranges")
-      result.AcceptRanges = std::move(value);
-    else if (header == "x-amz-expiration")
-      result.Expiration = std::move(value);
-    else if (header == "x-amz-restore")
-      result.Restore = std::move(value);
-    else if (header == "x-amz-archive-status")
-      result.ArchiveStatus = std::move(value);
-    else if (header == "Last-Modified")
-      result.LastModified = std::move(value);
-    else if (header == "Content-Length")
-      result.ContentLength = Parser.parseNumber<int64_t>(value);
-    else if (header == "x-amz-checksum-crc32")
-      result.ChecksumCRC32 = std::move(value);
-    else if (header == "x-amz-checksum-crc32c")
-      result.ChecksumCRC32C = std::move(value);
-    else if (header == "x-amz-checksum-crc64nvme")
-      result.ChecksumCRC64NVME = std::move(value);
-    else if (header == "x-amz-checksum-sha1")
-      result.ChecksumSHA1 = std::move(value);
-    else if (header == "x-amz-checksum-sha256")
-      result.ChecksumSHA256 = std::move(value);
-    else if (header == "x-amz-checksum-type")
-      result.ChecksumType = std::move(value);
-    else if (header == "ETag")
-      result.ETag = std::move(value);
-    else if (header == "x-amz-missing-meta")
-      result.MissingMeta = Parser.parseNumber<int>(value);
-    else if (header == "x-amz-version-id")
-      result.VersionId = std::move(value);
-    else if (header == "Cache-Control")
-      result.CacheControl = std::move(value);
-    else if (header == "Content-Disposition")
-      result.ContentDisposition = std::move(value);
-    else if (header == "Content-Encoding")
-      result.ContentEncoding = std::move(value);
-    else if (header == "Content-Language")
-      result.ContentLanguage = std::move(value);
-    else if (header == "Content-Type")
-      result.ContentType = std::move(value);
-    else if (header == "Content-Range")
-      result.ContentRange = std::move(value);
-    else if (header == "Expires")
-      result.Expires = std::move(value);
-    else if (header == "x-amz-website-redirect-location")
-      result.WebsiteRedirectLocation = std::move(value);
-    else if (header == "x-amz-server-side-encryption")
-      result.ServerSideEncryption = std::move(value);
-    else if (header == "x-amz-server-side-encryption-customer-algorithm")
-      result.SSECustomerAlgorithm = std::move(value);
-    else if (header == "x-amz-server-side-encryption-customer-key-MD5")
-      result.SSECustomerKeyMD5 = std::move(value);
-    else if (header == "x-amz-server-side-encryption-aws-kms-key-id")
-      result.SSEKMSKeyId = std::move(value);
-    else if (header == "x-amz-server-side-encryption-bucket-key-enabled")
-      result.BucketKeyEnabled = Parser.parseBool(value);
-    else if (header == "x-amz-storage-class")
-      result.StorageClass = std::move(value);
-    else if (header == "x-amz-request-charged")
-      result.RequestCharged = std::move(value);
-    else if (header == "x-amz-replication-status")
-      result.ReplicationStatus = std::move(value);
-    else if (header == "x-amz-mp-parts-count")
-      result.PartsCount = Parser.parseNumber<int>(value);
-    else if (header == "x-amz-tagging-count")
-      result.TagCount = Parser.parseNumber<int>(value);
-    else if (header == "x-amz-object-lock-mode")
-      result.ObjectLockMode = std::move(value);
-    else if (header == "x-amz-object-lock-retain-until-date")
-      result.ObjectLockRetainUntilDate = std::move(value);
-    else if (header == "x-amz-object-lock-legal-hold")
-      result.ObjectLockLegalHoldStatus = std::move(value);
-    else {
-      continue;
-    }
-  }
+  HeadObjectResult result{};
+  auto get = [&](const std::string &key) -> std::optional<std::string> {
+    if (auto it = headers.find(key); it != headers.end())
+      return it->second;
+    return std::nullopt;
+  };
+
+  if (auto v = get("x-amz-delete-marker"))
+    result.DeleteMarker = Parser.parseBool(*v);
+  if (auto v = get("accept-ranges"))
+    result.AcceptRanges = std::move(*v);
+  if (auto v = get("x-amz-expiration"))
+    result.Expiration = std::move(*v);
+  if (auto v = get("x-amz-restore"))
+    result.Restore = std::move(*v);
+  if (auto v = get("x-amz-archive-status"))
+    result.ArchiveStatus = std::move(*v);
+  if (auto v = get("last-modified"))
+    result.LastModified = std::move(*v);
+  if (auto v = get("content-length"))
+    result.ContentLength = Parser.parseNumber<int64_t>(*v);
+  if (auto v = get("x-amz-checksum-crc32"))
+    result.ChecksumCRC32 = std::move(*v);
+  if (auto v = get("x-amz-checksum-crc32c"))
+    result.ChecksumCRC32C = std::move(*v);
+  if (auto v = get("x-amz-checksum-crc64nvme"))
+    result.ChecksumCRC64NVME = std::move(*v);
+  if (auto v = get("x-amz-checksum-sha1"))
+    result.ChecksumSHA1 = std::move(*v);
+  if (auto v = get("x-amz-checksum-sha256"))
+    result.ChecksumSHA256 = std::move(*v);
+  if (auto v = get("x-amz-checksum-type"))
+    result.ChecksumType = std::move(*v);
+  if (auto v = get("etag"))
+    result.ETag = std::move(*v);
+  if (auto v = get("x-amz-missing-meta"))
+    result.MissingMeta = Parser.parseNumber<int>(*v);
+  if (auto v = get("x-amz-version-id"))
+    result.VersionId = std::move(*v);
+  if (auto v = get("cache-control"))
+    result.CacheControl = std::move(*v);
+  if (auto v = get("content-disposition"))
+    result.ContentDisposition = std::move(*v);
+  if (auto v = get("content-encoding"))
+    result.ContentEncoding = std::move(*v);
+  if (auto v = get("content-language"))
+    result.ContentLanguage = std::move(*v);
+  if (auto v = get("content-type"))
+    result.ContentType = std::move(*v);
+  if (auto v = get("content-range"))
+    result.ContentRange = std::move(*v);
+  if (auto v = get("expires"))
+    result.Expires = std::move(*v);
+  if (auto v = get("x-amz-website-redirect-location"))
+    result.WebsiteRedirectLocation = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption"))
+    result.ServerSideEncryption = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-customer-algorithm"))
+    result.SSECustomerAlgorithm = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-customer-key-md5"))
+    result.SSECustomerKeyMD5 = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-aws-kms-key-id"))
+    result.SSEKMSKeyId = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-bucket-key-enabled"))
+    result.BucketKeyEnabled = Parser.parseBool(*v);
+  if (auto v = get("x-amz-storage-class"))
+    result.StorageClass = std::move(*v);
+  if (auto v = get("x-amz-request-charged"))
+    result.RequestCharged = std::move(*v);
+  if (auto v = get("x-amz-replication-status"))
+    result.ReplicationStatus = std::move(*v);
+  if (auto v = get("x-amz-mp-parts-count"))
+    result.PartsCount = Parser.parseNumber<int>(*v);
+  if (auto v = get("x-amz-tagging-count"))
+    result.TagCount = Parser.parseNumber<int>(*v);
+  if (auto v = get("x-amz-object-lock-mode"))
+    result.ObjectLockMode = std::move(*v);
+  if (auto v = get("x-amz-object-lock-retain-until-date"))
+    result.ObjectLockRetainUntilDate = std::move(*v);
+  if (auto v = get("x-amz-object-lock-legal-hold"))
+    result.ObjectLockLegalHoldStatus = std::move(*v);
   return result;
 }
 

@@ -6,7 +6,7 @@
 namespace s3b {
 
 void preamble() {
-  auto client = s3cpp::S3Client("minio_access", "minio_secret", "127.0.0.1:9000", s3cpp::S3AddressingStyle::PathStyle);
+  auto client = s3cpp::S3Client("rustfs_access", "rustfs_secret", "127.0.0.1:9000", s3cpp::S3AddressingStyle::PathStyle);
 
   auto bucket = client.CreateBucket("test-bucket");
   if (!bucket) {
@@ -22,7 +22,7 @@ void preamble() {
 }
 
 void test_init_client(implementation impl) {
-  bench::ClientHandle handle = impl.init_client("minio_access", "minio_secret", "127.0.0.1:9000");
+  bench::ClientHandle handle = impl.init_client("rustfs_access", "rustfs_secret", "127.0.0.1:9000");
   if (handle == nullptr) {
     std::println("  FAIL init_client: returned nullptr");
     std::exit(1);
@@ -32,7 +32,7 @@ void test_init_client(implementation impl) {
 
 
 void test_free_client(implementation impl) {
-  bench::ClientHandle handle = impl.init_client("minio_access", "minio_secret", "127.0.0.1:9000");
+  bench::ClientHandle handle = impl.init_client("rustfs_access", "rustfs_secret", "127.0.0.1:9000");
   impl.free_client(handle);
   std::println("  OK free_client");
 }

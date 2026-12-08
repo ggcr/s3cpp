@@ -1,6 +1,6 @@
 # Benchmark
 
-This directory benchmarks multiple AWS S3 SDKs by lowering implementations to a tiny C ABI and loading them as shared libraries at runtime. Benchmarks are run using [Google Benchmark](https://github.com/google/benchmark) against a local MinIO instance.
+This directory benchmarks multiple AWS S3 SDKs by lowering implementations to a tiny C ABI and loading them as shared libraries at runtime. Benchmarks are run using [Google Benchmark](https://github.com/google/benchmark) against a local RustFS instance.
 
 All operations are sequential and single-threaded. No concurrent or parallel requests are measured.
 
@@ -56,15 +56,16 @@ Ran on GitHub Actions CI ([full run](https://github.com/ggcr/s3cpp/actions/runs/
 brew install aws-sdk-cpp google-benchmark
 ```
 
-A local MinIO instance is expected to be running already. The current `test.cpp` uses `s3cpp` itself as a preamble to create basic scaffolding for the tests before calling each shared library implementation
+A local RustFS instance is expected to be running already. The current `test.cpp` uses `s3cpp` itself as a preamble to create basic scaffolding for the tests before calling each shared library implementation
 
 ```bash
-$ docker build -t s3cpp-minio:latest ..
 $ docker run -d -p 9000:9000 -p 9001:9001 \
-      -e "MINIO_ROOT_USER=minio_access" \
-      -e "MINIO_ROOT_PASSWORD=minio_secret" \
-      s3cpp-minio:latest \
-      server /data --console-address ":9001"
+      -e "RUSTFS_ACCESS_KEY=rustfs_access" \
+      -e "RUSTFS_SECRET_KEY=rustfs_secret" \
+      -e "RUSTFS_REGION=us-west-2" \
+      -e "RUSTFS_CONSOLE_ENABLE=true" \
+      rustfs/rustfs:latest \
+      /data
 ```
 
 ## Usage

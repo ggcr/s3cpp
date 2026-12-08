@@ -13,19 +13,18 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Build MinIO test image
-      run: docker build -t s3cpp-minio:latest .
-
-    - name: Start MinIO server
+    - name: Start RustFS server
       run: |
         docker run -d -p 9000:9000 -p 9001:9001 \
-          -e "MINIO_ROOT_USER=minio_access" \
-          -e "MINIO_ROOT_PASSWORD=minio_secret" \
-          --name minio-server \
-          s3cpp-minio:latest \
-          server /data --console-address ":9001"
+          -e "RUSTFS_ACCESS_KEY=rustfs_access" \
+          -e "RUSTFS_SECRET_KEY=rustfs_secret" \
+          -e "RUSTFS_REGION=us-west-2" \
+          -e "RUSTFS_CONSOLE_ENABLE=true" \
+          --name rustfs-server \
+          rustfs/rustfs:latest \
+          /data
 
-        timeout 60 bash -c 'until curl -fsS http://localhost:9000/minio/health/ready >/dev/null 2>&1; do sleep 1; done'
+        timeout 60 bash -c 'until curl -fsS http://localhost:9000/health >/dev/null 2>&1; do sleep 1; done'
 
     - name: Install dependencies
       run: |
@@ -46,10 +45,10 @@ jobs:
     - name: Run tests
       run: ./build/tests
 
-    - name: MinIO logs
+    - name: RustFS logs
       if: failure()
-      run: docker logs minio-server
+      run: docker logs rustfs-server
 
-    - name: Stop MinIO server
+    - name: Stop RustFS server
       if: always()
-      run: docker stop minio-server
+      run: docker stop rustfs-server

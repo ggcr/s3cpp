@@ -264,22 +264,28 @@ size_t HttpClient::header_callback(char *buffer, size_t size, size_t nitems,
   // from libcurl docs:
   // The header callback is called once for each header and
   // only complete header lines are passed on to the callback.
-  auto headers = static_cast<std::map<std::string, std::string> *>(userdata);
+  auto headers = static_cast<std::map<std::string, std::string, LowerCaseCompare> *>(userdata);
   size_t total_size = size * nitems;
 
   std::string line(buffer, total_size);
 
-  if (line.find(":") == std::string::npos || line == "\r\n" || line == "\n") {
+  size_t separator = line.find(":");
+  if (separator == std::string::npos || line == "\r\n" || line == "\n") {
     return total_size;
   }
 
-  size_t separator = line.find(":");
-  if (separator != std::string::npos) {
-    std::string k = line.substr(0, separator);
-    std::string v = line.substr(separator + 2); // `:_<here>` advance 2
-    v.erase(v.find_last_not_of("\r\n") + 1);    // .strip()
-    (*headers)[k] = v;
+  std::string k = line.substr(0, separator);
+  size_t val_start = separator + 1;
+  while (val_start < line.size() && (line[val_start] == ' ' || line[val_start] == '\t')) {
+    val_start++;
   }
+  std::string v = line.substr(val_start);
+  if (auto last = v.find_last_not_of("\r\n"); last != std::string::npos) {
+    v.erase(last + 1);
+  } else {
+    v.clear();
+  }
+  (*headers)[k] = v;
 
   return total_size;
 }

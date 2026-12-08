@@ -2,7 +2,7 @@
 #include <s3cpp/s3.h>
 
 int main() {
-    s3cpp::S3Client client("minio_access", "minio_secret");
+    s3cpp::S3Client client("rustfs_access", "rustfs_secret");
     s3cpp::ListObjectsPaginator paginator(client, "my-bucket", "path/to/", 100);
 
     int totalObjects = 0;
