@@ -5,7 +5,10 @@ on:
 
 jobs:
   benchmark:
+    name: Benchmark
     runs-on: ubuntu-latest
+    env:
+      CMAKE_GENERATOR: Ninja
 
     steps:
     - uses: actions/checkout@v4
@@ -23,42 +26,108 @@ jobs:
 
         timeout 60 bash -c 'until curl -fsS http://localhost:9000/health >/dev/null 2>&1; do sleep 1; done'
 
-    - name: Install GCC 14
+    - name: Install system dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y software-properties-common
-        sudo add-apt-repository ppa:ubuntu-toolchain-r/test -y
-        sudo apt-get update
-        sudo apt-get install -y gcc-14 g++-14 cmake libcurl4-openssl-dev libssl-dev pkg-config
-        sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100
-        sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+        sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev libbenchmark-dev pkg-config ninja-build
 
-    - name: Install brew dependencies
-      run: |
-        eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-        echo "$(brew --prefix)/bin" >> $GITHUB_PATH
-        brew install aws-sdk-cpp google-benchmark go rust curl openssl@3
-        # Use one curl/OpenSSL stack for CMake, pkg-config, and the runtime loader.
-        echo "CMAKE_PREFIX_PATH=$(brew --prefix curl);$(brew --prefix openssl@3)" >> $GITHUB_ENV
-        echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix openssl@3)/lib/pkgconfig" >> $GITHUB_ENV
-        echo "LD_LIBRARY_PATH=$(brew --prefix openssl@3)/lib:$(brew --prefix curl)/lib:$(brew --prefix)/lib" >> $GITHUB_ENV
+    - name: Restore prebuilt aws-sdk-go-v2 binary
+      id: cache-go
+      uses: actions/cache@v4
+      with:
+        path: benchmark/build/libgo.so
+        key: bench-sdk-go-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('benchmark/aws-sdk-go-v2/**', 'benchmark/tasks.h') }}
 
-    - name: Build s3cpp
-      run: |
-        cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-        cmake --build build --target s3cpplib -j$(nproc)
+    - name: Restore prebuilt aws-sdk-rust binary
+      id: cache-rust
+      uses: actions/cache@v4
+      with:
+        path: benchmark/build/librust.so
+        key: bench-sdk-rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('benchmark/aws-sdk-rust/Cargo.toml', 'benchmark/aws-sdk-rust/Cargo.lock', 'benchmark/aws-sdk-rust/src/**', 'benchmark/tasks.h') }}
 
-    - name: Build benchmark SDKs
+    - name: Restore prebuilt aws-sdk-cpp binary
+      id: cache-awscpp
+      uses: actions/cache@v4
+      with:
+        path: |
+          benchmark/build/libawscpp.so
+          benchmark/build/awscpp-deps
+        key: bench-sdk-awscpp-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('benchmark/aws-sdk-cpp/**', 'benchmark/tasks.h') }}
+
+    - name: Build and bundle aws-sdk-cpp (cache miss)
+      if: steps.cache-awscpp.outputs.cache-hit != 'true'
       working-directory: benchmark
-      run: make
+      run: |
+        sudo apt-get install -y --no-install-recommends patchelf
+        eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+        brew install aws-sdk-cpp
+
+        if command -v g++-14 >/dev/null 2>&1; then
+          export CXX=g++-14
+        fi
+        make build/libawscpp.so
+
+        # Bundle Linuxbrew runtime shared libraries next to libawscpp.so so warm runs skip brew install
+        mkdir -p build/awscpp-deps
+        BREW_PREFIX="$(brew --prefix)"
+        skip_lib() {
+          case "$1" in
+            libcurl.so*|libstdc++.so*|libgcc_s.so*|libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*) return 0 ;;
+            *) return 1 ;;
+          esac
+        }
+        LD_LIBRARY_PATH="${BREW_PREFIX}/lib" ldd build/libawscpp.so | awk '/=>/ {print $3}' | grep "^${BREW_PREFIX}" | while read -r lib; do
+          base="$(basename "$lib")"
+          skip_lib "$base" && continue
+          cp -L "$lib" "build/awscpp-deps/${base}"
+        done
+
+        # Collect any transitive Linuxbrew dependencies of the copied libraries
+        for _ in 1 2 3 4; do
+          added=0
+          for so in build/awscpp-deps/*.so*; do
+            [ -f "$so" ] || continue
+            while read -r lib; do
+              base="$(basename "$lib")"
+              if skip_lib "$base" || [ -f "build/awscpp-deps/${base}" ]; then
+                continue
+              fi
+              cp -L "$lib" "build/awscpp-deps/${base}"
+              added=1
+            done < <(LD_LIBRARY_PATH="${BREW_PREFIX}/lib" ldd "$so" | awk '/=>/ {print $3}' | grep "^${BREW_PREFIX}" || true)
+          done
+          [ "$added" -eq 0 ] && break
+        done
+
+        chmod u+w build/awscpp-deps/*.so*
+        for so in build/awscpp-deps/*.so*; do
+          patchelf --set-rpath '$ORIGIN' "$so"
+        done
+        patchelf --set-rpath '$ORIGIN/awscpp-deps' build/libawscpp.so
+
+    - name: Build missing benchmark SDKs and s3cpp
+      working-directory: benchmark
+      run: |
+        if command -v g++-14 >/dev/null 2>&1; then
+          export CC=gcc-14 CXX=g++-14
+        fi
+        make -j$(nproc)
 
     - name: Run benchmark tests
       working-directory: benchmark
-      run: make test
+      run: |
+        if command -v g++-14 >/dev/null 2>&1; then
+          export CC=gcc-14 CXX=g++-14
+        fi
+        make test
 
     - name: Run benchmarks
       working-directory: benchmark
-      run: make bench
+      run: |
+        if command -v g++-14 >/dev/null 2>&1; then
+          export CC=gcc-14 CXX=g++-14
+        fi
+        make bench
 
     - name: RustFS logs
       if: failure()

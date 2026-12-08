@@ -2,16 +2,77 @@ name: CI
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, main ]
   pull_request:
-    branches: [ master ]
+    branches: [ master, main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  build:
+    name: Build
     runs-on: ubuntu-latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPRESS: 1
+      CCACHE_MAXSIZE: 500M
 
     steps:
     - uses: actions/checkout@v4
+
+    - name: Install build dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev ccache ninja-build
+
+    - name: Cache ccache and CMake dependencies
+      uses: actions/cache@v4
+      with:
+        path: |
+          .ccache
+          .deps
+        key: ci-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CMakeLists.txt') }}-${{ github.sha }}
+        restore-keys: |
+          ci-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CMakeLists.txt') }}-
+          ci-build-v1-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Configure CMake
+      run: |
+        if command -v g++-14 >/dev/null 2>&1; then
+          export CC=gcc-14 CXX=g++-14
+        fi
+        cmake -B build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          -DFETCHCONTENT_BASE_DIR="${GITHUB_WORKSPACE}/.deps"
+
+    - name: Build
+      run: |
+        cmake --build build --parallel
+        ccache --show-stats
+
+    - name: Upload test binary
+      uses: actions/upload-artifact@v4
+      with:
+        name: s3cpp-tests
+        path: build/tests
+        retention-days: 1
+        compression-level: 0
+
+  test:
+    name: Test
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Download test binary
+      uses: actions/download-artifact@v4
+      with:
+        name: s3cpp-tests
+        path: build
 
     - name: Start RustFS server
       run: |
@@ -26,24 +87,10 @@ jobs:
 
         timeout 60 bash -c 'until curl -fsS http://localhost:9000/health >/dev/null 2>&1; do sleep 1; done'
 
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y software-properties-common
-        sudo add-apt-repository ppa:ubuntu-toolchain-r/test -y
-        sudo apt-get update
-        sudo apt-get install -y cmake libcurl4-openssl-dev libssl-dev gcc-14 g++-14
-        sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 100
-        sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
-
-    - name: Configure CMake
-      run: cmake -B build -DCMAKE_BUILD_TYPE=Release
-
-    - name: Build
-      run: cmake --build build/
-
     - name: Run tests
-      run: ./build/tests
+      run: |
+        chmod +x build/tests
+        ./build/tests
 
     - name: RustFS logs
       if: failure()
