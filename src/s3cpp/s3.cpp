@@ -674,69 +674,71 @@ Error S3Client::deserializeError(const std::vector<XMLNode> &nodes) {
 
 std::expected<PutObjectResult, Error>
 S3Client::deserializePutObjectResult(const std::map<std::string, std::string, LowerCaseCompare> &headers) {
-  PutObjectResult result;
+  PutObjectResult result{};
 
-  for (const auto &[header, value] : headers) {
-    /* Sigh... no reflection */
-    if (header == "ETag")
-      result.ETag = std::move(value);
-    else if (header == "Expiration")
-      result.Expiration = std::move(value);
-    else if (header == "ChecksumCRC32")
-      result.ChecksumCRC32 = std::move(value);
-    else if (header == "ChecksumCRC32C")
-      result.ChecksumCRC32C = std::move(value);
-    else if (header == "ChecksumCRC64NVME")
-      result.ChecksumCRC64NVME = std::move(value);
-    else if (header == "ChecksumSHA1")
-      result.ChecksumSHA1 = std::move(value);
-    else if (header == "ChecksumSHA256")
-      result.ChecksumSHA256 = std::move(value);
-    else if (header == "ChecksumType")
-      result.ChecksumType = std::move(value);
-    else if (header == "ServerSideEncryption")
-      result.ServerSideEncryption = std::move(value);
-    else if (header == "VersionId")
-      result.VersionId = std::move(value);
-    else if (header == "SSECustomerAlgorithm")
-      result.SSECustomerAlgorithm = std::move(value);
-    else if (header == "SSECustomerKeyMD5")
-      result.SSECustomerKeyMD5 = std::move(value);
-    else if (header == "SSEKMSKeyId")
-      result.SSEKMSKeyId = std::move(value);
-    else if (header == "SSEKMSEncryptionContext")
-      result.SSEKMSEncryptionContext = std::move(value);
-    else if (header == "BucketKeyEnabled")
-      result.BucketKeyEnabled = Parser.parseBool(value);
-    else if (header == "Size")
-      result.Size = Parser.parseNumber<int64_t>(value);
-    else if (header == "RequestCharged")
-      result.RequestCharged = std::move(value);
-    else {
-      continue;
-      // To debug:
-      // throw std::runtime_error(std::format("No case for PutObjectResult
-      // response found for: {}", header));
-    }
-  }
+  auto get = [&](const std::string &key) -> std::optional<std::string> {
+    // map.find(key) uses LowerCaseCompare
+    if (auto it = headers.find(key); it != headers.end())
+      return it->second;
+    return std::nullopt;
+  };
+
+  if (auto v = get("etag"))
+    result.ETag = std::move(*v);
+  if (auto v = get("x-amz-expiration"))
+    result.Expiration = std::move(*v);
+  if (auto v = get("x-amz-checksum-crc32"))
+    result.ChecksumCRC32 = std::move(*v);
+  if (auto v = get("x-amz-checksum-crc32c"))
+    result.ChecksumCRC32C = std::move(*v);
+  if (auto v = get("x-amz-checksum-crc64nvme"))
+    result.ChecksumCRC64NVME = std::move(*v);
+  if (auto v = get("x-amz-checksum-sha1"))
+    result.ChecksumSHA1 = std::move(*v);
+  if (auto v = get("x-amz-checksum-sha256"))
+    result.ChecksumSHA256 = std::move(*v);
+  if (auto v = get("x-amz-checksum-type"))
+    result.ChecksumType = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption"))
+    result.ServerSideEncryption = std::move(*v);
+  if (auto v = get("x-amz-version-id"))
+    result.VersionId = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-customer-algorithm"))
+    result.SSECustomerAlgorithm = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-customer-key-md5"))
+    result.SSECustomerKeyMD5 = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-aws-kms-key-id"))
+    result.SSEKMSKeyId = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-context"))
+    result.SSEKMSEncryptionContext = std::move(*v);
+  if (auto v = get("x-amz-server-side-encryption-bucket-key-enabled"))
+    result.BucketKeyEnabled = Parser.parseBool(*v);
+  if (auto v = get("x-amz-object-size"))
+    result.Size = Parser.parseNumber<int64_t>(*v);
+  if (auto v = get("x-amz-request-charged"))
+    result.RequestCharged = std::move(*v);
 
   return result;
 }
 
 std::expected<DeleteObjectResult, Error>
 S3Client::deserializeDeleteObjectResult(const std::map<std::string, std::string, LowerCaseCompare> &headers) {
-  DeleteObjectResult result;
-  for (const auto &[header, value] : headers) {
-    if (header == "x-amz-version-id")
-      result.versionId = std::move(value);
-    else if (header == "x-amz-delete-marker")
-      result.DeleteMarker = std::move(value);
-    else if (header == "x-amz-request-charged")
-      result.RequestCharged = std::move(value);
-    else {
-      continue;
-    }
-  }
+  DeleteObjectResult result{};
+
+  auto get = [&](const std::string &key) -> std::optional<std::string> {
+    // map.find(key) uses LowerCaseCompare
+    if (auto it = headers.find(key); it != headers.end())
+      return it->second;
+    return std::nullopt;
+  };
+
+  if (auto v = get("x-amz-version-id"))
+    result.versionId = std::move(*v);
+  if (auto v = get("x-amz-delete-marker"))
+    result.DeleteMarker = std::move(*v);
+  if (auto v = get("x-amz-request-charged"))
+    result.RequestCharged = std::move(*v);
+
   return result;
 }
 
@@ -769,7 +771,9 @@ S3Client::deserializeHeadBucketResult(const std::map<std::string, std::string, L
 std::expected<HeadObjectResult, Error>
 S3Client::deserializeHeadObjectResult(const std::map<std::string, std::string, LowerCaseCompare> &headers) {
   HeadObjectResult result{};
+  
   auto get = [&](const std::string &key) -> std::optional<std::string> {
+    // map.find(key) uses LowerCaseCompare
     if (auto it = headers.find(key); it != headers.end())
       return it->second;
     return std::nullopt;
