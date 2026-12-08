@@ -5,13 +5,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON) 
 
-# GoogleTest
-include(FetchContent)
-FetchContent_Declare(
-	googletest
-	URL https://github.com/google/googletest/archive/6ec14dfd8c409d05fba94e18e3a02df35b874353.zip
-)
-FetchContent_MakeAvailable(googletest)
+option(S3CPP_BUILD_TESTS "Build the test suite" ON)
 
 # cURL
 find_package(CURL REQUIRED)
@@ -37,16 +31,25 @@ add_executable(s3cpp_app main.cpp)
 target_link_libraries(s3cpp_app s3cpplib)
 
 # Testing
-enable_testing()
-add_executable(tests 
-	test/httpclient_test.cpp
-	test/auth_test.cpp
-	test/xml_test.cpp
-	test/s3_test.cpp
-	test/aws_test.cpp
-)
+if(S3CPP_BUILD_TESTS)
+	include(FetchContent)
+	FetchContent_Declare(
+		googletest
+		URL https://github.com/google/googletest/archive/6ec14dfd8c409d05fba94e18e3a02df35b874353.zip
+	)
+	FetchContent_MakeAvailable(googletest)
 
-target_link_libraries(tests s3cpplib GTest::gtest_main GTest::gmock_main CURL::libcurl OpenSSL::Crypto)
+	enable_testing()
+	add_executable(tests 
+		test/httpclient_test.cpp
+		test/auth_test.cpp
+		test/xml_test.cpp
+		test/s3_test.cpp
+		test/aws_test.cpp
+	)
 
-include(GoogleTest)
-gtest_discover_tests(tests)
+	target_link_libraries(tests s3cpplib GTest::gtest_main GTest::gmock_main CURL::libcurl OpenSSL::Crypto)
+
+	include(GoogleTest)
+	gtest_discover_tests(tests)
+endif()
