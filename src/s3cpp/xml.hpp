@@ -34,6 +34,7 @@ public:
     std::string currentEntity;
     auto tagStack = std::stack<std::string>{};
     int tagCloseIdx = 0;
+    char attrQuote = '\0';
 
     for (char ch : sv) {
       auto prevState = state;
@@ -60,6 +61,8 @@ public:
       case States::TagName: {
         if (ch == ' ')
           state = States::TagAttr;
+        else if (ch == '/')
+          state = States::SelfClosing;
         else if (ch == '>') {
           state = States::Body;
           tagStack.push(currentTag);
@@ -71,10 +74,31 @@ public:
         break;
       }
       case States::TagAttr: {
-        if (ch == '>') {
+        if (attrQuote != '\0') {
+          if (ch == attrQuote)
+            attrQuote = '\0';
+        } else if (ch == '"' || ch == '\'') {
+          attrQuote = ch;
+        } else if (ch == '/') {
+          state = States::SelfClosing;
+        } else if (ch == '>') {
           state = States::Body;
           tagStack.push(currentTag);
           currentTag.clear();
+        }
+        break;
+      }
+      case States::SelfClosing: {
+        if (ch != '>') {
+          throw std::runtime_error(
+              std::format("Invalid self-closing tag encountered: {} for char {}", currentTag, ch));
+        }
+        state = States::Body;
+        currentTag.clear();
+        if (auto pos = currentPath.find_last_of('.'); pos != std::string::npos) {
+          currentPath.erase(pos, std::string::npos);
+        } else {
+          currentPath.clear();
         }
         break;
       }
@@ -111,7 +135,7 @@ public:
           currentTag += ch;
           currentPath += '.';
           currentPath += ch;
-          state = States::Processing;
+          state = States::TagName;
         }
         break;
       }
@@ -221,6 +245,7 @@ private:
     Processing,
     TagName,
     TagAttr,
+    SelfClosing,
     Body,
     Entity,
     Tag,

@@ -66,7 +66,7 @@ TEST(XML, XMLAWSListNoBuckets) {
     // </ListAllMyBucketsResult>
     auto parser = XMLParser();
     auto XMLValues = parser.parse(R"(<?xml version="1.0" encoding="UTF-8"?>
-		<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><Buckets></Buckets></ListAllMyBucketsResult>)");
+		<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4</ID><DisplayName>minio</DisplayName></Owner><Buckets/></ListAllMyBucketsResult>)");
     EXPECT_EQ(XMLValues.size(), 2);
     EXPECT_EQ(XMLValues[0].tag, "ListAllMyBucketsResult.Owner.ID");
     EXPECT_EQ(XMLValues[0].value, "02d6176db174dc93cb1b899f7c6078f08654445fe8cf1b6ce98d8855f66bdbf4");
@@ -170,4 +170,26 @@ TEST(XML, XMLTrailingSpaces) {
     auto XMLValues = parser.parse(R"(<Bucket>          Name</Bucket>)");
     EXPECT_EQ(XMLValues.size(), 1);
     EXPECT_EQ(XMLValues[0], (XMLNode { .tag = "Bucket", .value = "Name" }));
+}
+
+TEST(XML, XMLSelfClosingMidSiblings) {
+    auto parser = XMLParser();
+    auto XMLValues = parser.parse(
+        R"(<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>my-bucket</Name><Prefix/><Marker /><MaxKeys>1000</MaxKeys></ListBucketResult>)");
+    EXPECT_EQ(XMLValues.size(), 2);
+    EXPECT_EQ(XMLValues[0], (XMLNode { .tag = "ListBucketResult.Name", .value = "my-bucket" }));
+    EXPECT_EQ(XMLValues[1], (XMLNode { .tag = "ListBucketResult.MaxKeys", .value = "1000" }));
+}
+
+TEST(XML, XMLSelfClosingRootWithAttributes) {
+    auto parser = XMLParser();
+    auto XMLValues = parser.parse(
+        R"(<?xml version="1.0" encoding="UTF-8"?><LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/"/>)");
+    EXPECT_TRUE(XMLValues.empty());
+}
+
+TEST(XML, XMLInvalidSelfClosingTag) {
+    auto parser = XMLParser();
+    EXPECT_ANY_THROW(parser.parse("<Root><Buckets/x></Root>"));
+    EXPECT_ANY_THROW(parser.parse("<Root><Buckets/"));
 }
